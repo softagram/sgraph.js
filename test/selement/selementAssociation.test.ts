@@ -62,22 +62,31 @@ describe('selement association tests', () => {
       attribute2: 'value2',
     });
   });
-  it('should throw an exception if trying to create an association with the same type and the same attribute but different value', () => {
+  it('should let the later value win when the same attribute has different values', () => {
     const { element1, element2 } = createGraphAndElements();
+    const firstAttributes = { attribute: 'value1', other: 'kept' };
     SElementAssociation.createUniqueElementAssociation(
       element1,
       element2,
       'deptype',
-      { attribute: 'value1' }
+      firstAttributes
     );
-    expect(() =>
+    const { existingOrNewAssociation, isNew } =
       SElementAssociation.createUniqueElementAssociation(
         element1,
         element2,
         'deptype',
         { attribute: 'value2' }
-      )
-    ).toThrow(Error);
+      );
+    expect(isNew).toBe(false);
+    expect(element1.outgoing).toEqual([existingOrNewAssociation]);
+    expect(element2.incoming).toEqual([existingOrNewAssociation]);
+    expect(existingOrNewAssociation.getAttributes()).toEqual({
+      attribute: 'value2',
+      other: 'kept',
+    });
+    // The caller's own object stays as it was
+    expect(firstAttributes).toEqual({ attribute: 'value1', other: 'kept' });
   });
 });
 
