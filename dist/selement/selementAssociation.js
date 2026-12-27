@@ -33,19 +33,9 @@ class SElementAssociation {
         });
         // Do not create association if the same association already exists
         if (existingAssociations.length > 0) {
-            // Combine attributes to the existing association
-            const existingAttributes = existingAssociations[0].getAttributes();
-            if (existingAttributes) {
-                // Check that there aren't same attributes with different values
-                Object.keys(depattrs).forEach((attributeName) => {
-                    if (Object.keys(existingAttributes).includes(attributeName)) {
-                        if (existingAttributes[attributeName] !== depattrs[attributeName]) {
-                            throw new SElementAssociationException(`Can not create association of type ${deptype} from ${fromElement.name} to ${toElement.name} due to attribute conflict: attribute with name ${attributeName} ${existingAttributes[attributeName]} would be replaced by ${depattrs[attributeName]}`);
-                        }
-                    }
-                });
-            }
-            existingAssociations[0].setAttrs(Object.assign(Object.assign({}, existingAttributes), depattrs));
+            // Combine attributes to the existing association. If both have the same
+            // attribute, the later value wins, as in the Python version of sgraph.
+            existingAssociations[0].setAttrs(Object.assign(Object.assign({}, existingAssociations[0].getAttributes()), depattrs));
             return {
                 existingOrNewAssociation: existingAssociations[0],
                 isNew: false,
@@ -109,9 +99,3 @@ class SElementAssociation {
     }
 }
 exports.SElementAssociation = SElementAssociation;
-class SElementAssociationException extends Error {
-    constructor(message) {
-        super(message);
-        this.name = 'SElemenAssociationException';
-    }
-}

@@ -132,6 +132,40 @@ describe('ModelApi tests', () => {
         .length
     ).toBe(1);
   });
+  it('filters a model that has two links of one type with different attributes', () => {
+    const graph = SGraph.parseXml({
+      data: `<model version="2.1"><elements>
+        <e n="project">
+          <e n="repo">
+            <e n="a.py">
+              <r r="2" t="import"><a n="name" v="first"/></r>
+              <r r="2" t="import"><a n="name" v="second"/></r>
+            </e>
+            <e n="b.py" i="2"/>
+          </e>
+        </e>
+      </elements></model>`,
+    });
+    const linksOf = (g: SGraph) =>
+      g.createOrGetElementFromPath('/project/repo/a.py').outgoing;
+    expect(linksOf(graph).map((ea) => ea.getAttributes())).toHaveLength(2);
+
+    const subgraph = new ModelApi({ model: graph }).filterModel(
+      graph.createOrGetElementFromPath('/project/repo'),
+      graph,
+      FilterAssociations.DirectAndIndirect,
+      FilterAssociations.Direct
+    );
+
+    expect(linksOf(subgraph)).toHaveLength(1);
+    const values = Object.values(linksOf(subgraph)[0].getAttributes()!);
+    expect(values).toContain('second');
+    // The model that was filtered keeps both links as they were
+    expect(linksOf(graph)).toHaveLength(2);
+    expect(Object.values(linksOf(graph)[0].getAttributes()!)).toContain(
+      'first'
+    );
+  });
   it('adds association with different type twice', async () => {
     const element = model.createOrGetElementFromPath('/foo/bar/test/test1');
     const subgraph = modelApi.filterModel(
