@@ -15,7 +15,7 @@ npx jest --testNamePattern "finds dir"  # Run tests matching a name pattern
 npm run compile                 # Build TypeScript → dist/ (rimraf + tsc)
 ```
 
-CI uses `yarn install` and `yarn test` on Node 16.x and 18.x.
+CI uses `yarn install` and `yarn test` on Node 22.x, 24.x and 26.x.
 
 ## Architecture
 
