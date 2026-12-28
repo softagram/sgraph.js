@@ -1,11 +1,24 @@
-import hash from 'object-hash';
 import { SElementAssociation } from '.';
+import { ElementHash } from './elementHash';
 
 const DEBUG = true;
 export const NOT_KNOWN_TYPE = '<not known>';
 
+const hasChild = (parent: SElement, name: string) =>
+  Object.prototype.hasOwnProperty.call(parent.childrenObject, name);
+
+const setChild = (parent: SElement, name: string, child: SElement) => {
+  // A plain assignment to __proto__ would not add a property.
+  Object.defineProperty(parent.childrenObject, name, {
+    value: child,
+    configurable: true,
+    enumerable: true,
+    writable: true,
+  });
+};
+
 class SElement {
-  private hash: string = '';
+  private hash!: ElementHash;
   name: string;
   humanReadableName = '';
   parent: SElement | undefined;
@@ -20,18 +33,14 @@ class SElement {
     //   console.error('Creating SElement with empty name');
     // }
 
-    if (parent && this.equals(parent)) {
-      throw new Error('Self loop in model\n');
-    }
-
     this.name = name.replace('/', '__slash__');
     this.humanReadableName = '';
 
     if (parent) {
       this.parent = parent;
-      if (!Object.keys(this.parent.childrenObject).includes(this.name)) {
+      if (!hasChild(this.parent, this.name)) {
         this.parent.children.push(this);
-        this.parent.childrenObject[this.name] = this;
+        setChild(this.parent, this.name, this);
       } else {
         if (DEBUG) {
           throw new Error(
@@ -61,9 +70,9 @@ class SElement {
         'Aborting due to addChild this not equal to child violation'
       );
     }
-    if (!Object.keys(this.childrenObject).includes(child.name)) {
+    if (!hasChild(this, child.name)) {
       this.children.push(child);
-      this.childrenObject[child.name] = child;
+      setChild(this, child.name, child);
     } else {
       if (DEBUG) {
         throw new Error(
@@ -94,17 +103,17 @@ class SElement {
     let currentDeps: { [key: string]: string[] } = {};
     for (let ea of this.outgoing) {
       if (ea.toElement) {
-        currentDeps[ea.toElement.hash] ??= [];
-        if (ea.deptype) currentDeps[ea.toElement.hash].push(ea.deptype);
+        currentDeps[ea.toElement.getHash()] ??= [];
+        if (ea.deptype) currentDeps[ea.toElement.getHash()].push(ea.deptype);
       }
     }
 
     for (let ea of other.outgoing) {
       if (
         ea.toElement &&
-        ea.toElement.hash in currentDeps &&
+        ea.toElement.getHash() in currentDeps &&
         ea.deptype &&
-        ea.deptype in currentDeps[ea.toElement.hash] &&
+        ea.deptype in currentDeps[ea.toElement.getHash()] &&
         !this.equals(ea.toElement)
       ) {
         const newEa = new SElementAssociation(
@@ -121,17 +130,17 @@ class SElement {
     currentDeps = {};
     for (let ea of this.incoming) {
       if (ea.fromElement) {
-        currentDeps[ea.fromElement.hash] ??= [];
-        if (ea.deptype) currentDeps[ea.fromElement.hash].push(ea.deptype);
+        currentDeps[ea.fromElement.getHash()] ??= [];
+        if (ea.deptype) currentDeps[ea.fromElement.getHash()].push(ea.deptype);
       }
     }
 
     for (let ea of other.incoming) {
       if (
         ea.fromElement &&
-        ea.fromElement.hash in currentDeps &&
+        ea.fromElement.getHash() in currentDeps &&
         ea.deptype &&
-        ea.deptype in currentDeps[ea.fromElement.hash]
+        ea.deptype in currentDeps[ea.fromElement.getHash()]
       ) {
         const newEa = new SElementAssociation(
           ea.fromElement,
@@ -183,7 +192,7 @@ class SElement {
     child.parent = undefined;
     const index = this.children.indexOf(child);
     if (index !== -1) this.children.splice(index, 1);
-    if (Object.keys(this.childrenObject).includes(child.name)) {
+    if (hasChild(this, child.name)) {
       delete this.childrenObject[child.name];
     } else {
       console.error(
@@ -196,7 +205,7 @@ class SElement {
   }
 
   getChildByName = (name: string): SElement | undefined => {
-    if (Object.getOwnPropertyNames(this.childrenObject).includes(name)) {
+    if (hasChild(this, name)) {
       return this.childrenObject[name];
     }
     return undefined;
@@ -413,7 +422,7 @@ class SElement {
     }
     delete this.parent.childrenObject[this.name];
     this.name = newName;
-    this.parent.childrenObject[newName] = this;
+    setChild(this.parent, newName, this);
     this.updateHash();
   }
 
@@ -455,28 +464,28 @@ class SElement {
   getPath() {
     let p = this.parent;
     const pathparts = [this.name];
-    while (p && p.parent?.hash !== p.hash) {
+    while (p && !p.parent?.equals(p)) {
       pathparts.push(p.name);
       p = p.parent;
     }
     return pathparts.reverse().join('/');
   }
 
-  getHash = () => this.hash;
+  getHash = () => this.hash.getValue();
   updateHash() {
-    this.hash = hash({
-      n: this.name,
-      h: this.humanReadableName,
-      p: this.parent?.getHash(),
-      c: this.children.length,
-      co: Object.keys(this.childrenObject).sort(),
-      o: this.outgoing.length,
-      i: this.incoming.length,
-    });
+    this.hash = new ElementHash(
+      this.name,
+      this.humanReadableName,
+      this.parent?.hash,
+      Object.keys(this.childrenObject),
+      this.children.length,
+      this.outgoing.length,
+      this.incoming.length
+    );
   }
 
   equals(other: SElement) {
-    return this.hash === other.hash;
+    return this.hash.equals(other.hash);
   }
 
   typeEquals(t: any) {
